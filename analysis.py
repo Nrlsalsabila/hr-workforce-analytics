@@ -14,7 +14,19 @@ from pathlib import Path
 
 import pandas as pd
 
-CLEAN_PATH = Path(__file__).parent / "hr_workforce_cleaned.csv"
+_BASE = Path(__file__).resolve().parent
+
+
+def _find_clean_path() -> Path:
+    """Look for the cleaned CSV in data/ first, then next to this file."""
+    for candidate in (_BASE / "data" / "hr_workforce_cleaned.csv",
+                      _BASE / "hr_workforce_cleaned.csv"):
+        if candidate.exists():
+            return candidate
+    return _BASE / "data" / "hr_workforce_cleaned.csv"
+
+
+CLEAN_PATH = _find_clean_path()
 
 AGE_ORDER = ["18-24", "25-34", "35-44", "45-54", "55+"]
 TENURE_ORDER = ["0-1 yrs", "2-3 yrs", "4-5 yrs", "6-10 yrs", "10+ yrs"]

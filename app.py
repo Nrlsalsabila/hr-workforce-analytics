@@ -5,13 +5,8 @@ Interactive HR Workforce Analytics Dashboard (Streamlit + Plotly).
 
 Run:  streamlit run app.py
 
-Layout
-  * Header banner + KPI cards (always visible, react to filters)
-  * Tabs: Demographics | Attrition | Compensation | Satisfaction & Performance | Data
-  * Sidebar filters with a Reset button
-
-All KPIs and charts are calculated dynamically from the cleaned dataset using
-the functions in analysis.py.
+All KPIs and charts are calculated dynamically from data/hr_workforce_cleaned.csv
+using the functions in analysis.py, and they update with the sidebar filters.
 """
 
 import pandas as pd
@@ -22,48 +17,139 @@ import streamlit as st
 import analysis as an
 
 # --------------------------------------------------------------------------- #
-# 1. Page setup, theme and constants
+# 1. Page setup and constants
 # --------------------------------------------------------------------------- #
 st.set_page_config(page_title="HR Workforce Analytics", page_icon="👥", layout="wide")
 
 CURRENCY = "RM"  # change to "$" etc. if you prefer
-COLOR_PRIMARY = "#3B82C4"
-COLOR_ALERT = "#E4572E"
-COLOR_ACCENT = "#F2A541"
+COLOR_PRIMARY = "#6C5CE7"   # violet
+COLOR_ALERT = "#F43F5E"     # rose (attrition / risk)
+COLOR_TEAL = "#14B8A6"
+COLOR_AMBER = "#F59E0B"
+COLOR_INK = "#1E1B4B"
 COLOR_ATTRITION = {"Yes": COLOR_ALERT, "No": COLOR_PRIMARY}
 
 st.markdown(
     """
     <style>
-        .block-container {padding-top: 1.2rem; padding-bottom: 2rem;}
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        html, body, [class*="css"], .stApp {font-family: 'Plus Jakarta Sans', sans-serif;}
 
-        /* Header banner */
+        /* ---------- page background ---------- */
+        .stApp {
+            background:
+                radial-gradient(900px 500px at 100% -5%, rgba(108,92,231,.14), transparent 60%),
+                radial-gradient(800px 500px at -5% 35%, rgba(20,184,166,.10), transparent 60%),
+                radial-gradient(700px 400px at 95% 80%, rgba(244,63,94,.07), transparent 60%),
+                #F5F6FC;
+        }
+        header[data-testid="stHeader"] {background: transparent;}
+        .block-container {padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1280px;}
+        hr {border: none !important; height: 1px; margin: 1.6rem 0 !important;
+            background: linear-gradient(90deg, transparent, rgba(108,92,231,.25), transparent) !important;}
+
+        /* ---------- hero banner ---------- */
         .hero {
-            background: linear-gradient(120deg, #1E3A5F 0%, #3B82C4 100%);
-            padding: 22px 28px; border-radius: 14px; margin-bottom: 18px;
+            background: linear-gradient(120deg, #1E1B4B 0%, #4338CA 55%, #14B8A6 130%);
+            border-radius: 22px; padding: 30px 36px; margin-bottom: 1.6rem;
+            box-shadow: 0 18px 40px rgba(67,56,202,.25); position: relative; overflow: hidden;
         }
-        .hero h1 {color: #fff; margin: 0; font-size: 1.8rem; font-weight: 700;}
-        .hero p  {color: #DCE9F7; margin: 4px 0 0 0; font-size: 0.95rem;}
+        .hero::after {content: ""; position: absolute; right: -60px; top: -80px; width: 280px; height: 280px;
+            border-radius: 50%; background: rgba(255,255,255,.08);}
+        .hero h1 {color: #fff; font-size: 2.1rem; font-weight: 800; margin: 0; letter-spacing: -.02em;}
+        .hero p {color: rgba(255,255,255,.78); margin: .5rem 0 0; font-size: 1rem; max-width: 640px;}
 
-        /* KPI cards */
+        /* ---------- section titles ---------- */
+        .sec {border-left: 5px solid #6C5CE7; padding-left: 14px; margin: .2rem 0 1.1rem;}
+        .sec h2 {color: #1E1B4B; font-size: 1.45rem; font-weight: 800; margin: 0; padding: 0;}
+        .sec p {color: #6B7280; margin: .15rem 0 0; font-size: .92rem;}
+
+        /* ---------- KPI cards ---------- */
         div[data-testid="stMetric"] {
-            background: rgba(59, 130, 196, 0.08);
-            border: 1px solid rgba(59, 130, 196, 0.25);
-            border-left: 5px solid #3B82C4;
-            padding: 14px 18px; border-radius: 12px;
+            background: #fff; border-radius: 18px; padding: 18px 22px;
+            border: 1px solid rgba(108,92,231,.12); border-top: 4px solid #6C5CE7;
+            box-shadow: 0 8px 26px rgba(60,50,140,.08);
         }
-        div[data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 700;}
-        div[data-testid="stMetricLabel"] p {font-size: 0.9rem; opacity: 0.8;}
+        div[data-testid="column"]:nth-child(2) div[data-testid="stMetric"] {border-top-color: #14B8A6;}
+        div[data-testid="column"]:nth-child(3) div[data-testid="stMetric"] {border-top-color: #F59E0B;}
+        div[data-testid="column"]:nth-child(4) div[data-testid="stMetric"] {border-top-color: #F43F5E;}
+        div[data-testid="stMetricLabel"] p {color: #6B7280; font-weight: 600; font-size: .9rem;}
+        div[data-testid="stMetricValue"] {color: #1E1B4B; font-weight: 800;}
 
-        /* Tabs */
-        button[data-baseweb="tab"] {font-size: 1rem; font-weight: 600; padding: 10px 18px;}
+        /* ---------- chart cards ---------- */
+        div[data-testid="stPlotlyChart"] {
+            background: #fff; border-radius: 18px; padding: 10px 12px;
+            border: 1px solid rgba(108,92,231,.10);
+            box-shadow: 0 8px 26px rgba(60,50,140,.07);
+        }
 
-        /* Sidebar */
-        section[data-testid="stSidebar"] h2 {font-size: 1.2rem;}
+        /* ---------- sidebar ---------- */
+        section[data-testid="stSidebar"] {
+            background: linear-gradient(185deg, #1B1740 0%, #2A2270 60%, #3730A3 100%);
+            border-right: none;
+        }
+        section[data-testid="stSidebar"] * {color: #E9E7FF;}
+        section[data-testid="stSidebar"] label p {font-weight: 600; font-size: .92rem;}
+        .side-brand {display: flex; align-items: center; gap: 12px; padding: 4px 0 6px;}
+        .side-brand .logo {width: 44px; height: 44px; border-radius: 14px; font-size: 22px;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #6C5CE7, #14B8A6);}
+        .side-brand b {font-size: 1.05rem; color: #fff; display: block; line-height: 1.2;}
+        .side-brand span {font-size: .78rem; color: #B9B4F5;}
+        .side-title {font-weight: 700; font-size: .95rem; margin: 1rem 0 .2rem; color: #fff;}
+        section[data-testid="stSidebar"] hr {margin: 1rem 0 !important;
+            background: rgba(255,255,255,.18) !important;}
+
+        /* dropdown boxes */
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div {
+            background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2);
+            border-radius: 12px;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div:hover,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div:focus-within {
+            border-color: #14B8A6;
+        }
+        /* selected tags */
+        section[data-testid="stSidebar"] span[data-baseweb="tag"] {
+            background: linear-gradient(135deg, #6C5CE7, #8B7CF6); border-radius: 8px;
+            color: #fff;
+        }
+        section[data-testid="stSidebar"] span[data-baseweb="tag"] * {color: #fff;}
+
+        /* attrition radio -> pill buttons */
+        section[data-testid="stSidebar"] div[role="radiogroup"] {gap: 8px;}
+        section[data-testid="stSidebar"] div[role="radiogroup"] label {
+            background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15);
+            border-radius: 12px; padding: 8px 14px; width: 100%; transition: all .15s;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
+            background: rgba(255,255,255,.14);
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+            background: linear-gradient(135deg, #6C5CE7, #14B8A6); border-color: transparent;
+        }
+
+        /* count badge */
+        .count-badge {background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.18);
+            border-radius: 14px; padding: 12px 14px; margin-top: .4rem;}
+        .count-badge b {font-size: 1.5rem; color: #fff;}
+        .count-badge span {display: block; font-size: .8rem; color: #B9B4F5;}
+
+        /* expander + buttons */
+        div[data-testid="stExpander"] {background: #fff; border-radius: 16px;
+            border: 1px solid rgba(108,92,231,.12); box-shadow: 0 8px 26px rgba(60,50,140,.06);}
+        div.stDownloadButton button {background: linear-gradient(135deg, #6C5CE7, #14B8A6);
+            color: #fff; border: none; border-radius: 12px; font-weight: 600;}
+        div.stDownloadButton button:hover {filter: brightness(1.08); color: #fff;}
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+
+def section_title(title: str, subtitle: str) -> None:
+    st.markdown(f'<div class="sec"><h2>{title}</h2><p>{subtitle}</p></div>',
+                unsafe_allow_html=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -74,61 +160,44 @@ def get_data() -> pd.DataFrame:
     return an.load_data()
 
 
-def _reset_filters(departments, genders, roles) -> None:
-    """Callback for the Reset button: restore every filter to its default."""
-    st.session_state["f_dept"] = list(departments)
-    st.session_state["f_gender"] = list(genders)
-    st.session_state["f_role"] = list(roles)
-    st.session_state["f_attr"] = "All"
-    st.session_state["prev_dept"] = list(departments)
-
-
 def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
     """Render sidebar filters and return the filtered dataframe."""
-    all_depts = sorted(df["Department"].unique())
-    all_genders = sorted(df["Gender"].unique())
-    all_roles = sorted(df["Job_Role"].unique())
+    st.sidebar.markdown(
+        '<div class="side-brand"><div class="logo">👥</div>'
+        '<div><b>HR Analytics</b><span>Workforce dashboard</span></div></div>',
+        unsafe_allow_html=True)
+    st.sidebar.markdown("---")
+    st.sidebar.markdown('<div class="side-title">🔎 Filter employees</div>',
+                        unsafe_allow_html=True)
 
-    # First run: everything selected
-    st.session_state.setdefault("f_dept", all_depts)
-    st.session_state.setdefault("f_gender", all_genders)
-    st.session_state.setdefault("f_role", all_roles)
-    st.session_state.setdefault("f_attr", "All")
-    st.session_state.setdefault("prev_dept", all_depts)
+    departments = sorted(df["Department"].unique())
+    sel_dept = st.sidebar.multiselect("Department", departments, default=departments)
 
-    st.sidebar.header("🔎 Filters")
-    st.sidebar.button("↺ Reset filters", use_container_width=True,
-                      on_click=_reset_filters, args=(all_depts, all_genders, all_roles))
+    genders = sorted(df["Gender"].unique())
+    sel_gender = st.sidebar.multiselect("Gender", genders, default=genders)
 
-    st.sidebar.multiselect("Department", all_depts, key="f_dept")
-    st.sidebar.multiselect("Gender", all_genders, key="f_gender")
+    # Job roles shown depend on the selected departments
+    roles = sorted(df.loc[df["Department"].isin(sel_dept), "Job_Role"].unique())
+    sel_roles = st.sidebar.multiselect("Job Role", roles, default=roles)
 
-    # Job roles depend on the selected departments.
-    role_options = sorted(df.loc[df["Department"].isin(st.session_state["f_dept"]),
-                                 "Job_Role"].unique())
-    if st.session_state["f_dept"] != st.session_state["prev_dept"]:
-        st.session_state["f_role"] = role_options          # dept changed -> select all roles
-        st.session_state["prev_dept"] = list(st.session_state["f_dept"])
-    else:                                                  # keep only valid choices
-        st.session_state["f_role"] = [r for r in st.session_state["f_role"]
-                                      if r in role_options]
-    st.sidebar.multiselect("Job Role", role_options, key="f_role")
+    sel_attr = st.sidebar.radio("Attrition", ["All", "Yes (left)", "No (stayed)"])
 
-    st.sidebar.radio("Attrition", ["All", "Left", "Stayed"], key="f_attr", horizontal=True)
-
-    mask = (df["Department"].isin(st.session_state["f_dept"])
-            & df["Gender"].isin(st.session_state["f_gender"])
-            & df["Job_Role"].isin(st.session_state["f_role"]))
-    if st.session_state["f_attr"] == "Left":
+    mask = (df["Department"].isin(sel_dept)
+            & df["Gender"].isin(sel_gender)
+            & df["Job_Role"].isin(sel_roles))
+    if sel_attr.startswith("Yes"):
         mask &= df["Attrition"] == "Yes"
-    elif st.session_state["f_attr"] == "Stayed":
+    elif sel_attr.startswith("No"):
         mask &= df["Attrition"] == "No"
 
-    st.sidebar.divider()
-    st.sidebar.markdown(f"**{mask.sum():,}** of {len(df):,} employees selected")
-    if st.session_state["f_attr"] != "All":
-        st.sidebar.caption("Filtering on Attrition makes the attrition rate "
-                           "100% or 0% by definition.")
+    st.sidebar.markdown("---")
+    st.sidebar.markdown(
+        f'<div class="count-badge"><b>{mask.sum():,}</b>'
+        f'<span>of {len(df):,} employees shown</span></div>',
+        unsafe_allow_html=True)
+    if sel_attr != "All":
+        st.sidebar.caption("Note: filtering on Attrition makes the attrition "
+                           "rate 100% or 0% by definition.")
     st.sidebar.caption("Data is synthetic and generated for portfolio use.")
     return df[mask]
 
@@ -139,10 +208,13 @@ def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
 def style(fig: go.Figure, height: int = 360) -> go.Figure:
     """Apply a consistent look to every figure."""
     fig.update_layout(height=height, margin=dict(l=10, r=10, t=55, b=10),
-                      title_font_size=16, legend_title_text="",
-                      plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
-    fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="rgba(128,128,128,0.2)")
+                      title_font_size=16, title_font_color=COLOR_INK,
+                      legend_title_text="", paper_bgcolor="rgba(0,0,0,0)",
+                      plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(family="Plus Jakarta Sans, sans-serif", color="#4B5563"),
+                      hoverlabel=dict(bgcolor=COLOR_INK, font_color="white"))
+    fig.update_xaxes(showgrid=False, linecolor="#E5E7EB")
+    fig.update_yaxes(gridcolor="#EEF0F6", zeroline=False)
     return fig
 
 
@@ -154,14 +226,13 @@ def bar_rate(data: pd.DataFrame, x: str, title: str, horizontal: bool = False,
         rate = rate.sort_values("Attrition_Rate")
         fig = px.bar(rate, x="Attrition_Rate", y=x, orientation="h",
                      hover_data=["Employees", "Leavers"], title=title)
-        fig.update_traces(texttemplate="%{x:.1f}%", textposition="outside")
-        fig.update_layout(xaxis_title="Attrition rate (%)", yaxis_title=None)
     else:
         fig = px.bar(rate, x=x, y="Attrition_Rate",
                      hover_data=["Employees", "Leavers"], title=title)
-        fig.update_traces(texttemplate="%{y:.1f}%", textposition="outside")
-        fig.update_layout(xaxis_title=None, yaxis_title="Attrition rate (%)")
-    fig.update_traces(marker_color=COLOR_ALERT)
+    fig.update_traces(marker_color=COLOR_ALERT, texttemplate="%{x:.1f}%" if horizontal
+                      else "%{y:.1f}%", textposition="outside")
+    fig.update_layout(xaxis_title="Attrition rate (%)" if horizontal else None,
+                      yaxis_title=None if horizontal else "Attrition rate (%)")
     return style(fig, height)
 
 
@@ -181,7 +252,7 @@ def bar_count(data: pd.DataFrame, x: str, title: str, order=None,
 # 4. Dashboard sections
 # --------------------------------------------------------------------------- #
 def section_overview(df: pd.DataFrame) -> None:
-    """A. KPI cards (always visible above the tabs)."""
+    section_title("Workforce Overview", "Headline numbers for the current selection")
     k = an.kpis(df)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total Employees", f"{k['total_employees']:,}")
@@ -190,14 +261,16 @@ def section_overview(df: pd.DataFrame) -> None:
     c4.metric("Overall Attrition Rate", f"{k['attrition_rate']:.1f}%")
 
 
-def tab_demographics(df: pd.DataFrame) -> None:
+def section_demographics(df: pd.DataFrame) -> None:
+    section_title("Employee Demographics", "Who works here: gender, age and department")
     c1, c2 = st.columns(2)
 
     gender = an.count_by(df, "Gender")
     fig = px.pie(gender, names="Gender", values="Employees", hole=0.5,
                  title="Employees by Gender",
-                 color_discrete_sequence=[COLOR_PRIMARY, COLOR_ACCENT, "#7A7A7A"])
+                 color_discrete_sequence=[COLOR_PRIMARY, COLOR_TEAL, COLOR_AMBER])
     c1.plotly_chart(style(fig))
+
     c2.plotly_chart(bar_count(df, "Age_Group", "Age Group Distribution", an.AGE_ORDER))
 
     dept = an.count_by(df, "Department").sort_values("Employees")
@@ -208,7 +281,8 @@ def tab_demographics(df: pd.DataFrame) -> None:
     st.plotly_chart(style(fig, 340))
 
 
-def tab_attrition(df: pd.DataFrame) -> None:
+def section_attrition(df: pd.DataFrame) -> None:
+    section_title("Attrition Analysis", "Where and why people leave")
     c1, c2 = st.columns(2)
     c1.plotly_chart(bar_rate(df, "Department", "Attrition Rate by Department"))
     c2.plotly_chart(bar_rate(df, "Overtime", "Attrition Rate by Overtime"))
@@ -217,7 +291,7 @@ def tab_attrition(df: pd.DataFrame) -> None:
     fig = px.line(tenure, x="Tenure_Group", y="Attrition_Rate", markers=True,
                   hover_data=["Employees", "Leavers"],
                   title="Attrition Rate by Years at Company")
-    fig.update_traces(line_color=COLOR_ALERT, line_width=3)
+    fig.update_traces(line_color=COLOR_ALERT)
     fig.update_layout(xaxis_title="Years at company", yaxis_title="Attrition rate (%)")
     st.plotly_chart(style(fig))
 
@@ -225,7 +299,8 @@ def tab_attrition(df: pd.DataFrame) -> None:
                              horizontal=True, height=max(400, 30 * df["Job_Role"].nunique())))
 
 
-def tab_compensation(df: pd.DataFrame) -> None:
+def section_compensation(df: pd.DataFrame) -> None:
+    section_title("Compensation Analysis", "Monthly salary across departments and roles")
     c1, c2 = st.columns(2)
 
     avg = an.avg_income_by(df, "Department").sort_values("Average_Income")
@@ -252,12 +327,13 @@ def tab_compensation(df: pd.DataFrame) -> None:
     st.plotly_chart(style(fig, max(400, 30 * df["Job_Role"].nunique())))
 
 
-def tab_satisfaction(df: pd.DataFrame) -> None:
+def section_satisfaction(df: pd.DataFrame) -> None:
+    section_title("Satisfaction & Performance", "How people feel, and how that links to attrition")
     c1, c2 = st.columns(2)
 
     sat = df.assign(Label=df["Job_Satisfaction"].map(an.SATISFACTION_LABELS))
-    c1.plotly_chart(bar_count(sat, "Label", "Job Satisfaction Distribution",
-                              list(an.SATISFACTION_LABELS.values())))
+    labels = list(an.SATISFACTION_LABELS.values())
+    c1.plotly_chart(bar_count(sat, "Label", "Job Satisfaction Distribution", labels))
 
     perf = df.assign(Label=df["Performance_Rating"].map(an.PERFORMANCE_LABELS))
     c2.plotly_chart(bar_count(perf, "Label", "Performance Rating Distribution",
@@ -272,12 +348,14 @@ def tab_satisfaction(df: pd.DataFrame) -> None:
     fig.add_bar(x=wlb["Label"], y=wlb["Employees"], name="Employees",
                 marker_color=COLOR_PRIMARY)
     fig.add_scatter(x=wlb["Label"], y=wlb["Attrition_Rate"], name="Attrition rate (%)",
-                    yaxis="y2", mode="lines+markers", line=dict(color=COLOR_ALERT, width=3))
+                    yaxis="y2", mode="lines+markers", line=dict(color=COLOR_ALERT))
     fig.update_layout(title="Work-Life Balance: Headcount & Attrition Rate",
                       yaxis=dict(title="Employees"),
                       yaxis2=dict(title="Attrition rate (%)", overlaying="y", side="right"),
                       legend=dict(orientation="h", y=-0.15))
-    c3.plotly_chart(style(fig))
+    fig = style(fig)
+    fig.update_yaxes(showgrid=False, selector=dict(overlaying="y"))
+    c3.plotly_chart(fig)
 
     # Satisfaction vs attrition: job + environment satisfaction
     frames = []
@@ -290,19 +368,11 @@ def tab_satisfaction(df: pd.DataFrame) -> None:
     comp["Score"] = comp["Score"].map(an.SATISFACTION_LABELS)
     fig = px.bar(comp, x="Score", y="Attrition_Rate", color="Measure", barmode="group",
                  category_orders={"Score": list(an.SATISFACTION_LABELS.values())},
-                 color_discrete_sequence=[COLOR_ALERT, COLOR_ACCENT],
+                 color_discrete_sequence=[COLOR_ALERT, COLOR_AMBER],
                  hover_data=["Employees", "Leavers"],
                  title="Satisfaction vs Attrition Rate")
     fig.update_layout(xaxis_title="Satisfaction level", yaxis_title="Attrition rate (%)")
     c4.plotly_chart(style(fig))
-
-
-def tab_data(df: pd.DataFrame) -> None:
-    st.caption(f"{len(df):,} rows match the current filters.")
-    st.dataframe(df.drop(columns=["Attrition_Flag"]), hide_index=True)
-    st.download_button("⬇ Download filtered data (CSV)",
-                       df.to_csv(index=False).encode("utf-8"),
-                       "hr_filtered.csv", "text/csv")
 
 
 # --------------------------------------------------------------------------- #
@@ -310,45 +380,38 @@ def tab_data(df: pd.DataFrame) -> None:
 # --------------------------------------------------------------------------- #
 def main() -> None:
     st.markdown(
-        """
-        <div class="hero">
-            <h1>👥 HR Workforce Analytics Dashboard</h1>
-            <p>Explore demographics, attrition, compensation, satisfaction and
-               performance. Use the sidebar to filter the data.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        '<div class="hero"><h1>HR Workforce Analytics</h1>'
+        '<p>Explore demographics, attrition, compensation, satisfaction and performance. '
+        'Use the filters on the left to focus on any team or role.</p></div>',
+        unsafe_allow_html=True)
 
     try:
         data = get_data()
     except FileNotFoundError:
-        st.error("Cleaned dataset not found. Make sure `hr_workforce_cleaned.csv` is in "
-                 "the repo (in a `data/` folder or next to `app.py`), or run "
-                 "`python generate_data.py` and `python data_cleaning.py` locally.")
+        st.error("Cleaned dataset not found. Run `python generate_data.py` and "
+                 "`python data_cleaning.py` first.")
         st.stop()
 
     filtered = apply_filters(data)
     if filtered.empty:
-        st.warning("No employees match the selected filters. "
-                   "Adjust the sidebar filters or press **Reset filters**.")
+        st.warning("No employees match the selected filters. Adjust the sidebar filters.")
         st.stop()
 
     section_overview(filtered)
-    st.write("")
+    st.divider()
+    section_demographics(filtered)
+    st.divider()
+    section_attrition(filtered)
+    st.divider()
+    section_compensation(filtered)
+    st.divider()
+    section_satisfaction(filtered)
 
-    tabs = st.tabs(["👤 Demographics", "📉 Attrition", "💰 Compensation",
-                    "😊 Satisfaction & Performance", "🗂 Data"])
-    with tabs[0]:
-        tab_demographics(filtered)
-    with tabs[1]:
-        tab_attrition(filtered)
-    with tabs[2]:
-        tab_compensation(filtered)
-    with tabs[3]:
-        tab_satisfaction(filtered)
-    with tabs[4]:
-        tab_data(filtered)
+    with st.expander("📄 View filtered data"):
+        st.dataframe(filtered.drop(columns=["Attrition_Flag"]), hide_index=True)
+        st.download_button("Download filtered data (CSV)",
+                           filtered.to_csv(index=False).encode("utf-8"),
+                           "hr_filtered.csv", "text/csv")
 
 
 main()

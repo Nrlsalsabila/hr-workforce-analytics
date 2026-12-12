@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-CLEAN_PATH = Path("data") / "hr_workforce_cleaned.csv"
+CLEAN_PATH = Path(__file__).parent / "hr_workforce_cleaned.csv"
 
 AGE_ORDER = ["18-24", "25-34", "35-44", "45-54", "55+"]
 TENURE_ORDER = ["0-1 yrs", "2-3 yrs", "4-5 yrs", "6-10 yrs", "10+ yrs"]
